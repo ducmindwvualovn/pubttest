@@ -1,6 +1,6 @@
-name: StageOverlay
+name: OverlayHost
 options:
-  bundleIdPrefix: com.stagevisualizer
+  bundleIdPrefix: com.overlayhost
   deploymentTarget:
     iOS: "15.0"
   xcodeVersion: "15.0"
@@ -15,23 +15,57 @@ settings:
     DEVELOPMENT_TEAM: ""
     ENABLE_BITCODE: "NO"
 targets:
-  StageOverlay:
-    type: application
+  hud-daemon:
+    type: tool
     platform: iOS
     deploymentTarget: "15.0"
     sources:
-      - path: Sources
+      - path: HudDaemon
+        excludes:
+          - Entitlements.plist
+      - path: Shared
+    settings:
+      base:
+        PRODUCT_NAME: hud-daemon
+        PRODUCT_BUNDLE_IDENTIFIER: com.overlayhost.hud-daemon
+        CODE_SIGN_ENTITLEMENTS: HudDaemon/Entitlements.plist
+        OTHER_LDFLAGS:
+          - "$(inherited)"
+          - "-framework"
+          - "UIKit"
+          - "-framework"
+          - "QuartzCore"
+          - "-framework"
+          - "Foundation"
+          - "-framework"
+          - "CoreGraphics"
+        LD_RUNPATH_SEARCH_PATHS:
+          - "$(inherited)"
+          - "@executable_path/Frameworks"
+
+  OverlayHost:
+    type: application
+    platform: iOS
+    deploymentTarget: "15.0"
+    dependencies:
+      - target: hud-daemon
+        embed: false
+    sources:
+      - path: OverlayHost
         excludes:
           - Info.plist
           - Entitlements.plist
+          - Bridging-Header.h
+      - path: Shared
     settings:
       base:
-        PRODUCT_NAME: StageOverlay
-        PRODUCT_BUNDLE_IDENTIFIER: com.stagevisualizer.stageoverlay
-        INFOPLIST_FILE: Sources/Info.plist
-        CODE_SIGN_ENTITLEMENTS: Sources/Entitlements.plist
+        PRODUCT_NAME: OverlayHost
+        PRODUCT_BUNDLE_IDENTIFIER: com.overlayhost.app
+        INFOPLIST_FILE: OverlayHost/Info.plist
+        CODE_SIGN_ENTITLEMENTS: OverlayHost/Entitlements.plist
+        SWIFT_OBJC_BRIDGING_HEADER: OverlayHost/Bridging-Header.h
         GENERATE_INFOPLIST_FILE: "NO"
-        MARKETING_VERSION: "1.0.0"
+        MARKETING_VERSION: "2.0.0"
         CURRENT_PROJECT_VERSION: "1"
         ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: "NO"
         LD_RUNPATH_SEARCH_PATHS:

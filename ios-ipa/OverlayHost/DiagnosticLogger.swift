@@ -4,6 +4,12 @@ enum LogLevel: String {
     case ok = "[OK]"
     case warning = "[CẢNH BÁO]"
     case error = "[LỖI]"
+
+    static func fromRaw(_ raw: String) -> LogLevel {
+        if raw.contains("LỖI") { return .error }
+        if raw.contains("CẢNH BÁO") { return .warning }
+        return .ok
+    }
 }
 
 struct DiagnosticLogEntry {
@@ -15,8 +21,8 @@ struct DiagnosticLogEntry {
 final class DiagnosticLogger {
     static let shared = DiagnosticLogger()
 
-    private let queue = DispatchQueue(label: "com.stagevisualizer.logger", qos: .utility)
-    private let maxEntries = 500
+    private let queue = DispatchQueue(label: "com.overlayhost.logger", qos: .utility)
+    private let maxEntries = 400
     private var entries: [DiagnosticLogEntry] = []
 
     private lazy var timeFormatter: DateFormatter = {
@@ -29,8 +35,8 @@ final class DiagnosticLogger {
 
     private init() {}
 
-    func log(_ level: LogLevel, _ message: String) {
-        let entry = DiagnosticLogEntry(timestamp: Date(), level: level, message: message)
+    func log(_ level: LogLevel, _ message: String, timestamp: Date = Date()) {
+        let entry = DiagnosticLogEntry(timestamp: timestamp, level: level, message: message)
         queue.async { [weak self] in
             guard let self = self else { return }
             self.entries.append(entry)
@@ -57,15 +63,6 @@ final class DiagnosticLogger {
     func formattedLine(for entry: DiagnosticLogEntry) -> String {
         let time = timeFormatter.string(from: entry.timestamp)
         return "\(time) \(entry.level.rawValue) \(entry.message)"
-    }
-
-    func snapshot(completion: @escaping ([DiagnosticLogEntry]) -> Void) {
-        queue.async { [weak self] in
-            let current = self?.entries ?? []
-            DispatchQueue.main.async {
-                completion(current)
-            }
-        }
     }
 
     func exportPlainText(completion: @escaping (String, Int) -> Void) {

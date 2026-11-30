@@ -3,6 +3,7 @@ import UIKit
 import Darwin
 
 struct DeviceSnapshot {
+    let deviceName: String
     let deviceIdentifier: String
     let systemVersion: String
     let appVersion: String
@@ -26,11 +27,10 @@ enum DeviceEnvironment {
     }
 
     static func checkUnsandboxedEnvironment() -> Bool {
-        // Khi cài qua TrollStore với entitlements no-sandbox, tiến trình có thể đọc được ngoài container
         let fm = FileManager.default
         let canReadMobile = fm.isReadableFile(atPath: "/var/mobile/Library")
-        let canListApplications = (try? fm.contentsOfDirectory(atPath: "/var/containers/Bundle/Application")) != nil
-        return canReadMobile || canListApplications
+        let canListApps = (try? fm.contentsOfDirectory(atPath: "/var/containers/Bundle/Application")) != nil
+        return canReadMobile || canListApps
     }
 
     static func currentMemoryMB() -> Double {
@@ -60,6 +60,7 @@ enum DeviceEnvironment {
         let shortVersion = info?["CFBundleShortVersionString"] as? String ?? "1.0.0"
         let buildNumber = info?["CFBundleVersion"] as? String ?? "1"
         return DeviceSnapshot(
+            deviceName: UIDevice.current.name,
             deviceIdentifier: machineIdentifier(),
             systemVersion: UIDevice.current.systemVersion,
             appVersion: "\(shortVersion) (\(buildNumber))",

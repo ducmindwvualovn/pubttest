@@ -10,14 +10,17 @@ on:
   workflow_dispatch:
 
 env:
-  APP_NAME: StageOverlay
-  SCHEME_NAME: StageOverlay
+  APP_NAME: OverlayHost
+  DAEMON_NAME: hud-daemon
   PROJECT_DIR: ios-ipa
+
+permissions:
+  contents: write
 
 jobs:
   build-ipa:
-    name: Build & Package StageOverlay.ipa
-    runs-on: macos-15
+    name: Build & Package OverlayHost.ipa
+    runs-on: macos-latest
 
     steps:
       - name: Checkout repository
@@ -44,13 +47,14 @@ jobs:
           xcodegen generate
           ls -la "${{ env.APP_NAME }}.xcodeproj"
 
-      - name: Build unsigned .app (Release, arm64 iOS)
+      - name: Build OverlayHost and hud-daemon (Release, arm64 iOS)
         run: |
           set -euo pipefail
           cd "${{ env.PROJECT_DIR }}"
+
           xcodebuild \
             -project "${{ env.APP_NAME }}.xcodeproj" \
-            -scheme "${{ env.SCHEME_NAME }}" \
+            -target "${{ env.DAEMON_NAME }}" \
             -configuration Release \
             -sdk iphoneos \
             -destination "generic/platform=iOS" \
@@ -63,30 +67,59 @@ jobs:
             DEVELOPMENT_TEAM="" \
             clean build
 
-      - name: Verify .app bundle and sign with ldid for TrollStore
+          xcodebuild \
+            -project "${{ env.APP_NAME }}.xcodeproj" \
+            -target "${{ env.APP_NAME }}" \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination "generic/platform=iOS" \
+            -derivedDataPath build/DerivedData \
+            ARCHS=arm64 \
+            ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            build
+
+      - name: Bundle hud-daemon & Sign both binaries with ldid
         run: |
           set -euo pipefail
-          APP_PATH="${{ env.PROJECT_DIR }}/build/DerivedData/Build/Products/Release-iphoneos/${{ env.APP_NAME }}.app"
-          ENTITLEMENTS_PATH="${{ env.PROJECT_DIR }}/Sources/Entitlements.plist"
+          PRODUCTS_DIR="${{ env.PROJECT_DIR }}/build/DerivedData/Build/Products/Release-iphoneos"
+          APP_PATH="$PRODUCTS_DIR/${{ env.APP_NAME }}.app"
+          DAEMON_BIN="$PRODUCTS_DIR/${{ env.DAEMON_NAME }}"
+          APP_ENTITLEMENTS="${{ env.PROJECT_DIR }}/OverlayHost/Entitlements.plist"
+          DAEMON_ENTITLEMENTS="${{ env.PROJECT_DIR }}/HudDaemon/Entitlements.plist"
 
           if [ ! -d "$APP_PATH" ]; then
             echo "::error::Không tìm thấy bundle tại $APP_PATH"
             exit 1
           fi
 
-          echo "--- Kiểm tra kiến trúc binary ---"
+          if [ ! -f "$DAEMON_BIN" ]; then
+            echo "::error::Không tìm thấy binary daemon tại $DAEMON_BIN"
+            exit 1
+          fi
+
+          cp "$DAEMON_BIN" "$APP_PATH/${{ env.DAEMON_NAME }}"
+          chmod 755 "$APP_PATH/${{ env.DAEMON_NAME }}"
+
+          echo "--- Kiểm tra kiến trúc cả 2 binary ---"
           lipo -info "$APP_PATH/${{ env.APP_NAME }}"
+          lipo -info "$APP_PATH/${{ env.DAEMON_NAME }}"
 
           echo "--- Kiểm tra Info.plist ---"
           plutil -lint "$APP_PATH/Info.plist"
 
-          echo "--- Ký giả lập với ldid và Entitlements TrollStore ---"
-          ldid -S"$ENTITLEMENTS_PATH" "$APP_PATH/${{ env.APP_NAME }}"
+          echo "--- Ký ldid với Entitlements TrollStore cho cả 2 binary ---"
+          ldid -S"$DAEMON_ENTITLEMENTS" "$APP_PATH/${{ env.DAEMON_NAME }}"
+          ldid -S"$APP_ENTITLEMENTS" "$APP_PATH/${{ env.APP_NAME }}"
 
           echo "--- Xác minh entitlements đã gắn ---"
           ldid -e "$APP_PATH/${{ env.APP_NAME }}"
+          ldid -e "$APP_PATH/${{ env.DAEMON_NAME }}"
 
-      - name: Package Payload/${{ env.APP_NAME }}.app into .ipa
+      - name: Package Payload/OverlayHost.app into OverlayHost.ipa
         run: |
           set -euo pipefail
           APP_PATH="${{ env.PROJECT_DIR }}/build/DerivedData/Build/Products/Release-iphoneos/${{ env.APP_NAME }}.app"
@@ -100,13 +133,13 @@ jobs:
           (cd "$WORK_DIR" && zip -qr "../$OUT_DIR/${{ env.APP_NAME }}.ipa" Payload)
 
           echo "--- Kiểm tra cấu trúc .ipa ---"
-          unzip -l "$OUT_DIR/${{ env.APP_NAME }}.ipa" | head -n 30
+          unzip -l "$OUT_DIR/${{ env.APP_NAME }}.ipa"
           ls -lh "$OUT_DIR/${{ env.APP_NAME }}.ipa"
 
-      - name: Upload ${{ env.APP_NAME }}.ipa artifact
+      - name: Upload OverlayHost.ipa artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ env.APP_NAME }}-ios15-trollstore-ipa
+          name: OverlayHost-ios15-trollstore-ipa
           path: dist/${{ env.APP_NAME }}.ipa
           if-no-files-found: error
           retention-days: 30
