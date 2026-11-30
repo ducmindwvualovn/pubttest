@@ -16,7 +16,7 @@ env:
 
 jobs:
   build-ipa:
-    name: Build & Package ${{ env.APP_NAME }}.ipa
+    name: Build & Package StageOverlay.ipa
     runs-on: macos-14
 
     steps:
