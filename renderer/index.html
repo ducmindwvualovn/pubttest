@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Stage Telemetry &amp; USB Mirror Test Bench</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Thanh tiêu đề kéo thả của cửa sổ macOS -->
+    <header class="topbar">
+      <div class="topbar-title">
+        <span class="status-dot" id="streamStatusDot"></span>
+        <strong>Stage Telemetry &amp; iOS USB Mirror</strong>
+        <span class="badge" id="activeSourceBadge">USB AGENT GATE</span>
+      </div>
+      <div class="hud-metrics">
+        <div class="metric-pill">
+          <span class="metric-label">RENDER FPS</span>
+          <span class="metric-value accent-green" id="metricFps">0</span>
+        </div>
+        <div class="metric-pill">
+          <span class="metric-label">DATA RATE</span>
+          <span class="metric-value accent-blue" id="metricHz">0 Hz</span>
+        </div>
+        <div class="metric-pill">
+          <span class="metric-label">DATA LATENCY</span>
+          <span class="metric-value accent-amber" id="metricLatency">0.0 ms</span>
+        </div>
+        <div class="metric-pill">
+          <span class="metric-label">FRAME TIME</span>
+          <span class="metric-value" id="metricFrameTime">0.0 ms</span>
+        </div>
+        <div class="metric-pill">
+          <span class="metric-label">OBJECTS</span>
+          <span class="metric-value accent-purple" id="metricObjects">0</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Nội dung chính: Cột chính (Session Badges + Stage Video/Canvas + Live Diagnostic Log) + Bảng điều khiển bên phải -->
+    <main class="workspace">
+      <div class="main-column">
+        <!-- Thanh Badge Thông tin Thiết bị & Trạng thái Phiên chi tiết -->
+        <section class="session-strip" aria-label="Trạng thái thiết bị và phiên hiện tại">
+          <div class="session-badge">
+            <span class="sb-label">THIẾT BỊ</span>
+            <span class="sb-value is-empty" id="sessionDevice">--</span>
+          </div>
+          <div class="session-badge">
+            <span class="sb-label">UDID (RÚT GỌN)</span>
+            <span class="sb-value mono is-empty" id="sessionUdid">--</span>
+          </div>
+          <div class="session-badge">
+            <span class="sb-label">PHIÊN BẢN IOS</span>
+            <span class="sb-value is-empty" id="sessionIosVersion">--</span>
+          </div>
+          <div class="session-badge">
+            <span class="sb-label">DỊCH VỤ AGENT</span>
+            <span class="sb-value is-empty" id="sessionServiceStatus">Chưa kết nối</span>
+          </div>
+          <div class="session-badge">
+            <span class="sb-label">CẤU HÌNH / MỤC TIÊU</span>
+            <span class="sb-value is-empty" id="sessionVersion">--</span>
+          </div>
+          <div class="session-badge">
+            <span class="sb-label">PID ĐÍCH</span>
+            <span class="sb-value mono is-empty" id="sessionPid">--</span>
+          </div>
+          <div class="session-badge">
+            <span class="sb-label">BASE ADDRESS</span>
+            <span class="sb-value mono accent-cyan is-empty" id="sessionBaseAddr">--</span>
+          </div>
+          <div class="session-badge">
+            <span class="sb-label">GWORLD</span>
+            <span class="sb-value mono accent-purple is-empty" id="sessionGWorld">--</span>
+          </div>
+          <div class="session-badge">
+            <span class="sb-label">PLEVEL</span>
+            <span class="sb-value mono accent-cyan is-empty" id="sessionPLevel">--</span>
+          </div>
+          <div class="session-badge">
+            <span class="sb-label">GAMESTATE</span>
+            <span class="sb-value mono accent-purple is-empty" id="sessionGameState">--</span>
+          </div>
+          <div class="session-badge">
+            <span class="sb-label">TRẠNG THÁI SẢNH / PHIÊN</span>
+            <span class="sb-value accent-green is-empty" id="sessionScene">--</span>
+          </div>
+          <div class="session-badge">
+            <span class="sb-label">ĐỐI TƯỢNG THEO DÕI</span>
+            <span class="sb-value mono accent-amber" id="sessionEntities">0</span>
+          </div>
+        </section>
+
+        <!-- Vùng Stage: Lớp chiếu màn hình iOS qua USB nằm ngay dưới Canvas Overlay -->
+        <section class="stage-container" id="stageContainer">
+          <div class="stage-viewport" id="stageViewport">
+            <video id="iosScreenVideo" autoplay playsinline muted></video>
+            <canvas id="stageCanvas"></canvas>
+          </div>
+          <div class="stage-overlay-pill" id="mirrorResolutionBadge" style="display: none;">
+            USB Mirror: --
+          </div>
+          <div class="stage-watermark" id="stageHint">
+            Đang chờ kiểm tra thiết bị USB &amp; Handshake dịch vụ Agent...
+          </div>
+        </section>
+
+        <!-- Khung Live Diagnostic Log -->
+        <section class="diagnostic-dock" id="diagnosticDock">
+          <div class="log-toolbar">
+            <div class="log-toolbar-left">
+              <span class="log-title">Live Diagnostic Log</span>
+              <div class="log-filters" role="group" aria-label="Lọc mức độ log">
+                <button type="button" class="log-filter-btn active" data-log-filter="all">
+                  <span>Tất cả</span>
+                  <span class="filter-count" id="logCountAll">0</span>
+                </button>
+                <button type="button" class="log-filter-btn filter-ok" data-log-filter="ok">
+                  <span class="level-dot dot-ok"></span>
+                  <span>OK</span>
+                  <span class="filter-count" id="logCountOk">0</span>
+                </button>
+                <button type="button" class="log-filter-btn filter-warn" data-log-filter="warn">
+                  <span class="level-dot dot-warn"></span>
+                  <span>CẢNH BÁO</span>
+                  <span class="filter-count" id="logCountWarn">0</span>
+                </button>
+                <button type="button" class="log-filter-btn filter-error" data-log-filter="error">
+                  <span class="level-dot dot-error"></span>
+                  <span>LỖI</span>
+                  <span class="filter-count" id="logCountError">0</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="log-toolbar-actions">
+              <button type="button" class="log-action-btn active" id="btnAutoScroll" title="Tự động cuộn xuống dòng mới nhất">
+                Tự cuộn: BẬT
+              </button>
+              <button type="button" class="log-action-btn" id="btnCopyLogs" title="Sao chép toàn bộ log vào Clipboard">
+                Sao chép log
+              </button>
+              <button type="button" class="log-action-btn danger-hover" id="btnClearLogs" title="Xóa toàn bộ log hiện tại">
+                Xóa log
+              </button>
+              <button type="button" class="log-action-btn" id="btnToggleDock" title="Thu gọn / Mở rộng khung log">
+                Thu gọn
+              </button>
+            </div>
+          </div>
+
+          <div class="log-viewport" id="logViewport">
+            <div class="log-list" id="logList"></div>
+            <div class="log-empty" id="logEmptyState">Chưa có dòng log nào phù hợp bộ lọc hiện tại.</div>
+          </div>
+        </section>
+      </div>
+
+      <aside class="control-panel">
+        <!-- 1. Nguồn dữ liệu -->
+        <div class="panel-section">
+          <h3>Nguồn dữ liệu (Stream Source)</h3>
+          <div class="segmented-control three-cols">
+            <button type="button" class="seg-btn active" data-source="usb-agent">USB Agent</button>
+            <button type="button" class="seg-btn" data-source="external">Local WS</button>
+            <button type="button" class="seg-btn" data-source="mock">Mock</button>
+          </div>
+          <p class="helper-text" id="wsConnectionStatus">Đang kiểm tra kết nối USB &amp; Handshake...</p>
+        </div>
+
+        <!-- 2. Strict Agent Handshake Gate & USB Telemetry -->
+        <div class="panel-section gate-section" id="usbAgentSection">
+          <h3>Cổng Xác Thực Thiết Bị (Handshake Gate)</h3>
+          <div class="gate-status-box is-locked" id="gateStatusBox">
+            <span class="gate-badge" id="gateStatusBadge">ĐÃ KHÓA</span>
+            <p class="gate-reason" id="gateStatusReason">Chưa phát hiện thiết bị iOS hỗ trợ dịch vụ Agent qua USB.</p>
+          </div>
+          <div class="btn-stack">
+            <button type="button" class="action-btn secondary" id="btnVerifyHandshake">
+              Kiểm tra USB &amp; Handshake
+            </button>
+            <button type="button" class="action-btn primary" id="btnToggleAgentStream" disabled>
+              Kích hoạt luồng Telemetry
+            </button>
+          </div>
+        </div>
+
+        <!-- 3. Lớp chiếu màn hình iPhone qua USB -->
+        <div class="panel-section" id="screenMirrorSection">
+          <h3>Chiếu màn hình USB (AVFoundation)</h3>
+          <label class="field-label">
+            <span>Nguồn Video thiết bị</span>
+          </label>
+          <select id="videoDeviceSelect" class="select-input">
+            <option value="">-- Chưa quét thiết bị video --</option>
+          </select>
+          <div class="btn-row-2" style="margin-top: 8px;">
+            <button type="button" class="action-btn secondary" id="btnRefreshVideo">Quét Video</button>
+            <button type="button" class="action-btn accent" id="btnToggleMirror">Bật chiếu màn hình</button>
+          </div>
+          <p class="helper-text" id="mirrorStatusText">
+            Chưa bật lớp nền video. Khi bật, Canvas tự khớp tỷ lệ màn hình iPhone (dọc/ngang).
+          </p>
+        </div>
+
+        <!-- 4. Cấu hình Mock Generator -->
+        <div class="panel-section" id="mockControlsSection" style="opacity: 0.45; pointer-events: none;">
+          <h3>Cấu hình Mock Test</h3>
+
+          <label class="field-label">
+            <span>Tần suất đẩy gói tin (Hz)</span>
+            <strong id="hzValueLabel">60 Hz</strong>
+          </label>
+          <div class="preset-row">
+            <button type="button" class="chip-btn" data-hz="30">30 Hz</button>
+            <button type="button" class="chip-btn active" data-hz="60">60 Hz</button>
+            <button type="button" class="chip-btn" data-hz="90">90 Hz</button>
+            <button type="button" class="chip-btn" data-hz="120">120 Hz</button>
+          </div>
+
+          <label class="field-label">
+            <span>Số lượng đối tượng mẫu</span>
+            <strong id="countValueLabel">30</strong>
+          </label>
+          <input type="range" id="objectCountSlider" min="1" max="250" value="30" />
+
+          <label class="field-label" style="margin-top: 8px;">
+            <span>Kịch bản chuyển động</span>
+          </label>
+          <select id="patternSelect" class="select-input">
+            <option value="patrol">Tuần tra ổn định (Patrol)</option>
+            <option value="fluctuate">Biến thiên số lượng liên tục (Stress Test)</option>
+            <option value="burst">Di chuyển tốc độ cao (High Velocity)</option>
+          </select>
+        </div>
+
+        <!-- 5. Bật / tắt các lớp vẽ -->
+        <div class="panel-section">
+          <h3>Lớp hiển thị (Render Layers)</h3>
+          <label class="toggle-row">
+            <input type="checkbox" data-layer="boxes" checked />
+            <span>Khung Bounding Box</span>
+          </label>
+          <label class="toggle-row">
+            <input type="checkbox" data-layer="tracers" checked />
+            <span>Đường nối (Tracer Lines)</span>
+          </label>
+          <label class="toggle-row">
+            <input type="checkbox" data-layer="vectors" checked />
+            <span>Vector hướng di chuyển</span>
+          </label>
+          <label class="toggle-row">
+            <input type="checkbox" data-layer="labels" checked />
+            <span>Nhãn Tên / Khoảng cách / Trạng thái</span>
+          </label>
+          <label class="toggle-row">
+            <input type="checkbox" data-layer="grid" checked />
+            <span>Lưới tọa độ tham chiếu</span>
+          </label>
+          <label class="toggle-row">
+            <input type="checkbox" data-layer="smoothing" checked />
+            <span>Nội suy chuyển động mượt (Lerp)</span>
+          </label>
+
+          <label class="field-label" style="margin-top: 8px;">
+            <span>Điểm neo đường nối</span>
+          </label>
+          <select id="originSelect" class="select-input">
+            <option value="bottom">Cạnh dưới Stage (Bottom Anchor)</option>
+            <option value="center">Tâm màn hình (Center Crosshair)</option>
+          </select>
+        </div>
+
+        <!-- 6. Thông tin cổng kết nối -->
+        <div class="panel-section endpoint-box">
+          <h3>Cổng Tunnel &amp; Ingest Cục Bộ</h3>
+          <div class="endpoint-item">
+            <span class="ep-label">USB Agent Tunnel (iproxy / TCP / WS):</span>
+            <code id="agentTunnelEndpoint">127.0.0.1:8766</code>
+          </div>
+          <div class="endpoint-item">
+            <span class="ep-label">Local WebSocket:</span>
+            <code id="lanWsEndpoint">ws://127.0.0.1:8765</code>
+          </div>
+          <div class="endpoint-item">
+            <span class="ep-label">HTTP POST (Frame / Status / Log):</span>
+            <code id="lanHttpEndpoint">http://127.0.0.1:8765/frame</code>
+          </div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

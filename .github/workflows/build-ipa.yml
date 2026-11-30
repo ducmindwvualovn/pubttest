@@ -1,0 +1,120 @@
+name: Build iOS IPA (TrollStore)
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+env:
+  APP_NAME: StageOverlay
+  SCHEME_NAME: StageOverlay
+  PROJECT_DIR: ios-ipa
+
+jobs:
+  build-ipa:
+    name: Build & Package ${{ env.APP_NAME }}.ipa
+    runs-on: macos-14
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Inspect Xcode & SDK environment
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          xcodebuild -showsdks
+
+      - name: Install XcodeGen and ldid
+        run: |
+          set -euo pipefail
+          brew update
+          brew install xcodegen ldid
+          xcodegen --version
+          which ldid
+
+      - name: Generate Xcode project from project.yml
+        run: |
+          set -euo pipefail
+          cd "${{ env.PROJECT_DIR }}"
+          xcodegen generate
+          ls -la "${{ env.APP_NAME }}.xcodeproj"
+
+      - name: Build unsigned .app (Release, arm64 iOS)
+        run: |
+          set -euo pipefail
+          cd "${{ env.PROJECT_DIR }}"
+          xcodebuild \
+            -project "${{ env.APP_NAME }}.xcodeproj" \
+            -scheme "${{ env.SCHEME_NAME }}" \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination "generic/platform=iOS" \
+            -derivedDataPath build/DerivedData \
+            ARCHS=arm64 \
+            ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            clean build
+
+      - name: Verify .app bundle and sign with ldid for TrollStore
+        run: |
+          set -euo pipefail
+          APP_PATH="${{ env.PROJECT_DIR }}/build/DerivedData/Build/Products/Release-iphoneos/${{ env.APP_NAME }}.app"
+          ENTITLEMENTS_PATH="${{ env.PROJECT_DIR }}/Sources/Entitlements.plist"
+
+          if [ ! -d "$APP_PATH" ]; then
+            echo "::error::Không tìm thấy bundle tại $APP_PATH"
+            exit 1
+          fi
+
+          echo "--- Kiểm tra kiến trúc binary ---"
+          lipo -info "$APP_PATH/${{ env.APP_NAME }}"
+
+          echo "--- Kiểm tra Info.plist ---"
+          plutil -lint "$APP_PATH/Info.plist"
+
+          echo "--- Ký giả lập với ldid và Entitlements TrollStore ---"
+          ldid -S"$ENTITLEMENTS_PATH" "$APP_PATH/${{ env.APP_NAME }}"
+
+          echo "--- Xác minh entitlements đã gắn ---"
+          ldid -e "$APP_PATH/${{ env.APP_NAME }}"
+
+      - name: Package Payload/${{ env.APP_NAME }}.app into .ipa
+        run: |
+          set -euo pipefail
+          APP_PATH="${{ env.PROJECT_DIR }}/build/DerivedData/Build/Products/Release-iphoneos/${{ env.APP_NAME }}.app"
+          WORK_DIR="build-ipa-tmp"
+          OUT_DIR="dist"
+
+          rm -rf "$WORK_DIR" "$OUT_DIR"
+          mkdir -p "$WORK_DIR/Payload" "$OUT_DIR"
+
+          cp -R "$APP_PATH" "$WORK_DIR/Payload/${{ env.APP_NAME }}.app"
+          (cd "$WORK_DIR" && zip -qr "../$OUT_DIR/${{ env.APP_NAME }}.ipa" Payload)
+
+          echo "--- Kiểm tra cấu trúc .ipa ---"
+          unzip -l "$OUT_DIR/${{ env.APP_NAME }}.ipa" | head -n 30
+          ls -lh "$OUT_DIR/${{ env.APP_NAME }}.ipa"
+
+      - name: Upload ${{ env.APP_NAME }}.ipa artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.APP_NAME }}-ios15-trollstore-ipa
+          path: dist/${{ env.APP_NAME }}.ipa
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Create GitHub Release (on tag v*)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/${{ env.APP_NAME }}.ipa
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
