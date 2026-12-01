@@ -14,9 +14,6 @@ env:
   DAEMON_NAME: hud-daemon
   PROJECT_DIR: ios-ipa
 
-permissions:
-  contents: write
-
 jobs:
   build-ipa:
     name: Build & Package OverlayHost.ipa
@@ -47,11 +44,10 @@ jobs:
           xcodegen generate
           ls -la "${{ env.APP_NAME }}.xcodeproj"
 
-      - name: Build OverlayHost and hud-daemon (Release, arm64 iOS)
+      - name: Build unsigned .app and hud-daemon (Release, arm64 iOS)
         run: |
           set -euo pipefail
           cd "${{ env.PROJECT_DIR }}"
-
           xcodebuild \
             -project "${{ env.APP_NAME }}.xcodeproj" \
             -target "${{ env.DAEMON_NAME }}" \
@@ -82,7 +78,7 @@ jobs:
             DEVELOPMENT_TEAM="" \
             build
 
-      - name: Bundle hud-daemon & Sign both binaries with ldid
+      - name: Verify .app bundle and sign with ldid for TrollStore
         run: |
           set -euo pipefail
           PRODUCTS_DIR="${{ env.PROJECT_DIR }}/build/DerivedData/Build/Products/Release-iphoneos"
@@ -104,14 +100,14 @@ jobs:
           cp "$DAEMON_BIN" "$APP_PATH/${{ env.DAEMON_NAME }}"
           chmod 755 "$APP_PATH/${{ env.DAEMON_NAME }}"
 
-          echo "--- Kiểm tra kiến trúc cả 2 binary ---"
+          echo "--- Kiểm tra kiến trúc binary ---"
           lipo -info "$APP_PATH/${{ env.APP_NAME }}"
           lipo -info "$APP_PATH/${{ env.DAEMON_NAME }}"
 
           echo "--- Kiểm tra Info.plist ---"
           plutil -lint "$APP_PATH/Info.plist"
 
-          echo "--- Ký ldid với Entitlements TrollStore cho cả 2 binary ---"
+          echo "--- Ký giả lập với ldid và Entitlements TrollStore ---"
           ldid -S"$DAEMON_ENTITLEMENTS" "$APP_PATH/${{ env.DAEMON_NAME }}"
           ldid -S"$APP_ENTITLEMENTS" "$APP_PATH/${{ env.APP_NAME }}"
 
@@ -119,27 +115,24 @@ jobs:
           ldid -e "$APP_PATH/${{ env.APP_NAME }}"
           ldid -e "$APP_PATH/${{ env.DAEMON_NAME }}"
 
-      - name: Package Payload/OverlayHost.app into OverlayHost.ipa
+      - name: Package Payload/${{ env.APP_NAME }}.app into .ipa
         run: |
           set -euo pipefail
           APP_PATH="${{ env.PROJECT_DIR }}/build/DerivedData/Build/Products/Release-iphoneos/${{ env.APP_NAME }}.app"
           WORK_DIR="build-ipa-tmp"
           OUT_DIR="dist"
-
           rm -rf "$WORK_DIR" "$OUT_DIR"
           mkdir -p "$WORK_DIR/Payload" "$OUT_DIR"
-
           cp -R "$APP_PATH" "$WORK_DIR/Payload/${{ env.APP_NAME }}.app"
           (cd "$WORK_DIR" && zip -qr "../$OUT_DIR/${{ env.APP_NAME }}.ipa" Payload)
-
           echo "--- Kiểm tra cấu trúc .ipa ---"
-          unzip -l "$OUT_DIR/${{ env.APP_NAME }}.ipa"
+          unzip -l "$OUT_DIR/${{ env.APP_NAME }}.ipa" | head -n 30
           ls -lh "$OUT_DIR/${{ env.APP_NAME }}.ipa"
 
-      - name: Upload OverlayHost.ipa artifact
+      - name: Upload ${{ env.APP_NAME }}.ipa artifact
         uses: actions/upload-artifact@v4
         with:
-          name: OverlayHost-ios15-trollstore-ipa
+          name: ${{ env.APP_NAME }}-ios15-trollstore-ipa
           path: dist/${{ env.APP_NAME }}.ipa
           if-no-files-found: error
           retention-days: 30
