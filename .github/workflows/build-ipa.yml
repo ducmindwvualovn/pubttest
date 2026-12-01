@@ -50,7 +50,7 @@ jobs:
           cd "${{ env.PROJECT_DIR }}"
           xcodebuild \
             -project "${{ env.APP_NAME }}.xcodeproj" \
-            -target "${{ env.DAEMON_NAME }}" \
+            -scheme "${{ env.DAEMON_NAME }}" \
             -configuration Release \
             -sdk iphoneos \
             -destination "generic/platform=iOS" \
@@ -65,7 +65,7 @@ jobs:
 
           xcodebuild \
             -project "${{ env.APP_NAME }}.xcodeproj" \
-            -target "${{ env.APP_NAME }}" \
+            -scheme "${{ env.APP_NAME }}" \
             -configuration Release \
             -sdk iphoneos \
             -destination "generic/platform=iOS" \
